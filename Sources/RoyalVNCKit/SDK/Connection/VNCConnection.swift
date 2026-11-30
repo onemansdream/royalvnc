@@ -133,13 +133,17 @@ public final class VNCConnection: NSObjectOrAnyObject {
 	}()
 
 	func orderedEncodingTypes() throws -> [VNCEncodingType] {
+		try orderedEncodingTypes(frameEncodings: settings.frameEncodings)
+	}
+
+	func orderedEncodingTypes(frameEncodings: [VNCFrameEncodingType]) throws -> [VNCEncodingType] {
 		// Frame Encodings (Required)
 		var encs: [VNCEncodingType] = [
 			VNCFrameEncodingType.copyRect.rawValue
 		]
 
 		// Frame Encodings (Customizable)
-		var customizedFrameEncodings = settings.frameEncodings.map({ $0.rawValue })
+		var customizedFrameEncodings = frameEncodings.map({ $0.rawValue })
 
 		// TODO: Remove once we support ZRLE for non-24-bit pixel formats
 		if let pixelFormat = state.pixelFormat,
