@@ -4,6 +4,8 @@ import FoundationEssentials
 import Foundation
 #endif
 
+import Dispatch
+
 // MARK: - Server to Client Messages
 extension VNCConnection {
 	func startReceiveLoop() {
@@ -35,13 +37,14 @@ private extension VNCConnection {
 
 		let serverToClientMessage = try await VNCProtocol.ServerToClientMessage.receive(connection: connection)
 
-		try await didReceive(messageType: serverToClientMessage.messageType)
+		try await didReceive(messageType: serverToClientMessage.messageType,
+							 receivedAt: DispatchTime.now().uptimeNanoseconds)
 	}
 
-	func didReceive(messageType: UInt8) async throws {
+	func didReceive(messageType: UInt8, receivedAt: UInt64) async throws {
 		switch messageType {
 			case VNCProtocol.FramebufferUpdate.messageType:
-				try await handleFramebufferUpdateMessage()
+				try await handleFramebufferUpdateMessage(receivedAt: receivedAt)
 
 			case VNCProtocol.SetColourMapEntries.messageType:
 				try await handleSetColourMapEntriesMessage()
@@ -60,19 +63,32 @@ private extension VNCConnection {
 		}
 	}
 
-	func handleFramebufferUpdateMessage() async throws {
+	func handleFramebufferUpdateMessage(receivedAt: UInt64) async throws {
 		guard let framebuffer = framebuffer else {
 			throw VNCError.protocol(.framebufferUpdateReceivedWithoutFramebuffer)
 		}
 
 		logger.logDebug("Receiving Framebuffer Update")
 
-		let framebufferUpdate = try await VNCProtocol.FramebufferUpdate.receive(connection: connection,
+		// Reads go through a counting wrapper only when someone wants the timing.
+		let timingHandler = framebufferUpdateTimingHandler
+		let timedReader = timingHandler == nil ? nil : TimedNetworkReader(base: connection)
+		let reader: NetworkConnectionReading = timedReader ?? connection
+
+		let framebufferUpdate = try await VNCProtocol.FramebufferUpdate.receive(connection: reader,
 																				framebuffer: framebuffer,
 																				encodings: encodings,
 																				logger: logger)
 
 		logger.logDebug("Received Framebuffer Update: \(framebufferUpdate)")
+
+		if let timingHandler, let timedReader {
+			timingHandler(.init(update: framebufferUpdate,
+								reader: timedReader,
+								requestSentAt: state.lastUpdateRequestSentAt,
+								receivedAt: receivedAt,
+								finishedAt: DispatchTime.now().uptimeNanoseconds))
+		}
 
 		/*
 		// Write out the framebuffer for testing purposes

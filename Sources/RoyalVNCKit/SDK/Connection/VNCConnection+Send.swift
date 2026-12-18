@@ -4,6 +4,8 @@ import FoundationEssentials
 import Foundation
 #endif
 
+import Dispatch
+
 // MARK: - Client to Server Messages
 extension VNCConnection {
 	func startSendLoop() {
@@ -80,6 +82,8 @@ private extension VNCConnection {
 																			height: region.size.height)
 
 		try await sendMessage(framebufferUpdateRequest)
+
+		state.lastUpdateRequestSentAt = DispatchTime.now().uptimeNanoseconds
 	}
 
 	func sendEnableContinuousUpdates(enable: Bool,

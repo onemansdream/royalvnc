@@ -27,6 +27,11 @@ public final class VNCConnection: NSObjectOrAnyObject {
 #endif
 	public weak var delegate: VNCConnectionDelegate?
 
+	/// Called after each framebuffer update has been received and decoded, with where its time went
+	/// (see `VNCFramebufferUpdateTiming`). Called on the connection's receive task, before the next
+	/// update is requested: keep it short and hop to your own queue. Set it before `connect()`.
+	public var framebufferUpdateTimingHandler: ((VNCFramebufferUpdateTiming) -> Void)?
+
 #if canImport(ObjectiveC)
 	@objc
 #endif
