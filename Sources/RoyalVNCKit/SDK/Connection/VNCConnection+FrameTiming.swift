@@ -11,8 +11,9 @@ import Dispatch
 /// `waitDuration + networkDuration + decodeDuration` (plus sending the next request).
 /// See `VNCConnection.framebufferUpdateTimingHandler`.
 public struct VNCFramebufferUpdateTiming: Sendable {
-	/// From sending the update request until the first byte of this update arrived, in seconds:
-	/// the network round trip plus the server finding and encoding the change. Includes the time
+	/// From sending the latest update request before this update until its first byte arrived, in
+	/// seconds: the network round trip plus the server finding and encoding the change (less when
+	/// requests are sent ahead, see `VNCConnection.updateRequestPipelineDepth`). Includes the time
 	/// nothing changed on the server's screen, so it is only meaningful while the picture is
 	/// changing all the time (scrolling, video). nil when no request was sent before it.
 	public let waitDuration: Double?

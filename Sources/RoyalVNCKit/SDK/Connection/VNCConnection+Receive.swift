@@ -70,6 +70,17 @@ private extension VNCConnection {
 
 		logger.logDebug("Receiving Framebuffer Update")
 
+		// When this update's request was sent, before the early request below replaces it.
+		let requestSentAt = state.lastUpdateRequestSentAt
+
+		// Ask for the next update now (see `updateRequestPipelineDepth`): the server can work on it
+		// while this one is received and decoded.
+		let requestedEarly = updateRequestPipelineDepth > 0
+
+		if requestedEarly {
+			try await sendFramebufferUpdateRequest()
+		}
+
 		// Reads go through a counting wrapper only when someone wants the timing.
 		let timingHandler = framebufferUpdateTimingHandler
 		let timedReader = timingHandler == nil ? nil : TimedNetworkReader(base: connection)
@@ -85,7 +96,7 @@ private extension VNCConnection {
 		if let timingHandler, let timedReader {
 			timingHandler(.init(update: framebufferUpdate,
 								reader: timedReader,
-								requestSentAt: state.lastUpdateRequestSentAt,
+								requestSentAt: requestSentAt,
 								receivedAt: receivedAt,
 								finishedAt: DispatchTime.now().uptimeNanoseconds))
 		}
@@ -95,7 +106,11 @@ private extension VNCConnection {
 		try framebuffer.writeSurface()
 		*/
 
-		try await sendFramebufferUpdateRequest()
+		// Also when the framebuffer was recreated while decoding (new desktop size): the request sent
+		// early was for changes to the old one, so ask for the whole new one.
+		if !requestedEarly || !state.incrementalUpdatesEnabled {
+			try await sendFramebufferUpdateRequest()
+		}
 	}
 
 	func handleSetColourMapEntriesMessage() async throws {

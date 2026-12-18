@@ -12,6 +12,10 @@ extension NWConnection: NetworkConnection {
     convenience init(settings: NetworkConnectionSettings) {
         let tcpOptions = NWProtocolTCP.Options()
         tcpOptions.connectionTimeout = settings.connectionTimeout
+        // Send small messages (pointer and key events, update requests) right away instead of
+        // holding them until earlier data is acknowledged (Nagle's algorithm): that wait is up to a
+        // network round trip, which makes the pointer lag and delays the next picture.
+        tcpOptions.noDelay = true
 
         let connectionParameters = NWParameters(tls: nil,
                                                 tcp: tcpOptions)

@@ -32,6 +32,19 @@ public final class VNCConnection: NSObjectOrAnyObject {
 	/// update is requested: keep it short and hop to your own queue. Set it before `connect()`.
 	public var framebufferUpdateTimingHandler: ((VNCFramebufferUpdateTiming) -> Void)?
 
+	/// How far ahead of the server to ask for framebuffer updates. Set it before `connect()`.
+	/// - 0: ask for the next update only after the last one is received and decoded (the SDK's
+	///   original behaviour): every picture costs a full network round trip on top of the server's
+	///   and this device's work.
+	/// - 1: ask for the next update as soon as one starts arriving, so the server finds and encodes
+	///   the next change while this one is still being received and decoded.
+	/// - n > 1: as 1, and send n requests when connecting, so up to n are outstanding. This also
+	///   hides the round trip if the server answers each request; a server that merges pending
+	///   requests behaves as with 1.
+	/// Either way one new request is sent per update received, so at most n updates are on their
+	/// way at any time and what is shown never falls more than that far behind.
+	public var updateRequestPipelineDepth = 0
+
 #if canImport(ObjectiveC)
 	@objc
 #endif
@@ -375,6 +388,11 @@ private extension VNCConnection {
 			do {
 				try await handshake()
 				try await sendFramebufferUpdateRequest()
+
+				// The first request above is the full screen; the rest ask for changes after it.
+				for _ in 1..<max(updateRequestPipelineDepth, 1) {
+					try await sendFramebufferUpdateRequest()
+				}
 			} catch {
 				handleBreakingError(error)
 
